@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Silat Nusantara - Seni Beladiri</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@900&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --gold: #ffcc00;
+            --clay: #8d5d46;
+            --ink: #1a1a1a;
+            --paper: #f4e4bc;
+            --health: #ff3e3e;
+            --stamina: #3e94ff;
+            --budi: #4caf50;
+        }
+
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background: #000;
+            font-family: 'Quicksand', sans-serif;
+            display: flex; justify-content: center; align-items: center;
+        }
+
+        #game-wrapper {
+            position: relative;
+            width: 100vw; height: 100vh;
+            max-width: 1280px; max-height: 720px;
+            aspect-ratio: 16/9;
+            background: #111;
+            box-shadow: 0 0 100px rgba(0,0,0,0.8);
+            overflow: hidden;
+        }
+
+        canvas { width: 100%; height: 100%; display: block; }
+
+        /* UI SYSTEM CSS */
+        #ui-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 100;
+        }
+
+        .scene {
+            position: absolute; width: 100%; height: 100%;
+            display: none; flex-direction: column; justify-content: center;
+            align-items: center; pointer-events: auto;
+            background: radial-gradient(circle, rgba(26,20,18,0.4) 0%, rgba(0,0,0,0.9) 100%);
+            backdrop-filter: blur(10px);
+            transition: opacity 0.5s ease;
+        }
+
+        .active { display: flex; }
+
+        /* HUD STYLING */
+        #hud {
+            position: absolute; top: 0; left: 0; width: 100%;
+            padding: 30px 40px; display: none;
+            justify-content: space-between; align-items: flex-start;
+        }
+
+        .stat-group { display: flex; flex-direction: column; gap: 8px; }
+        
+        .bar-container {
+            width: 240px; height: 14px; background: rgba(0,0,0,0.5);
+            border-radius: 20px; border: 2px solid rgba(255,255,255,0.1);
+            overflow: hidden; position: relative;
+        }
+
+        .bar-fill {
+            height: 100%; width: 100%; transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .hp-bar { background: linear-gradient(90deg, #ff3e3e, #ff8181); }
+        .stm-bar { background: linear-gradient(90deg, #3e94ff, #81b9ff); }
+        .budi-bar { background: linear-gradient(90deg, #4caf50, #81c784); }
+
+        .label { color: #fff; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.8; }
+
+        /* BUTTON SYSTEM */
+        .btn-modern {
+            background: var(--paper); border: none;
+            padding: 16px 40px; border-radius: 12px;
+            color: var(--ink); font-family: 'Montserrat', sans-serif;
+            font-weight: 900; font-size: 14px; text-transform: uppercase;
+            cursor: pointer; transition: all 0.2s;
+            box-shadow: 0 8px 0 var(--clay);
+            margin: 10px; position: relative;
+        }
+
+        .btn-modern:hover { transform: translateY(-2px); box-shadow: 0 10px 0 var(--clay); }
+        .btn-modern:active { transform: translateY(6px); box-shadow: 0 2px 0 var(--clay); }
+
+        /* MOBILE CONTROLS */
+        #mobile-box {
+            position: absolute; bottom: 40px; width: 100%;
+            padding: 0 60px; display: flex; justify-content: space-between;
+            pointer-events: none; opacity: 0.6;
+        }
+
+        .m-btn {
+            width: 80px; height: 80px; background: rgba(255,255,255,0.15);
+            border: 2px solid rgba(255,255,255,0.3); border-radius: 50%;
+            display: flex; justify-content: center; align-items: center;
+            color: #fff; font-size: 28px; pointer-events: auto;
+            backdrop-filter: blur(5px);
+        }
+
+        .m-btn:active { background: var(--gold); color: #000; transform: scale(0.9); }
+
+        /* GUIDE OVERLAY */
+        #guide-modal {
+            background: var(--ink);
+            padding: 40px;
+            border-radius: 20px;
+            border: 2px solid var(--gold);
+            max-width: 500px;
+            text-align: center;
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+<h1 style="position: fixed; color: #fff; top: 0; z-index: 11111111;">Game oleh Dafa</h1>
+<div id="game-wrapper">
+    <canvas id="mainCanvas"></canvas>
+    
+    <div id="ui-overlay">
+        <!-- HUD -->
+        <div id="hud">
+            <div class="stat-group">
+                <div class="label">Badan (Stabilitas)</div>
+                <div class="bar-container"><div id="hp-fill" class="bar-fill hp-bar"></div></div>
+                <div class="label">Nafas (Irama)</div>
+                <div class="bar-container"><div id="stm-fill" class="bar-fill stm-bar"></div></div>
+            </div>
+            <div class="stat-group" style="align-items: flex-end;">
+                <div class="label">Budi (Kebijakan)</div>
+                <div class="bar-container"><div id="budi-fill" class="bar-fill budi-bar"></div></div>
+                <div id="score-val" style="color: var(--gold); font-size: 24px; font-family: 'Montserrat';">0</div>
+            </div>
+        </div>
+
+        <!-- MENU SCENE -->
+        <div id="menu-scene" class="scene active">
+            <h1 style="color: #fff; font-family: 'Montserrat'; font-size: 64px; margin: 0;">SILAT</h1>
+            <h2 style="color: var(--gold); letter-spacing: 12px; margin-bottom: 40px; font-size: 18px;">NUSANTARA</h2>
+            <button class="btn-modern" onclick="engine.changeScene('GAME')">Mulai Perjalanan</button>
+            <button class="btn-modern" onclick="engine.showGuide()" style="background: transparent; border: 2px solid var(--gold); color: #fff; box-shadow: none;">Pelajari Jurus</button>
+        </div>
+
+        <!-- GUIDE SCENE -->
+        <div id="guide-scene" class="scene">
+            <div id="guide-modal">
+                <h3 style="color: var(--gold); font-family: 'Montserrat';">PANDUAN JURUS</h3>
+                <p style="line-height: 1.6; opacity: 0.9;">
+                    Gerak: <b>A / D</b> atau <b>Panah</b><br>
+                    Serangan: <b>K</b> atau <b>Spasi</b><br>
+                    Tangkisan: <b>L</b> atau <b>Shift</b>
+                </p>
+                <button class="btn-modern" onclick="engine.changeScene('MENU')">Kembali</button>
+            </div>
+        </div>
+
+        <!-- GAME OVER SCENE -->
+        <div id="over-scene" class="scene">
+            <h2 style="color: #fff; font-family: 'Montserrat';">PERJALANAN TERHENTI</h2>
+            <p id="final-stats" style="color: var(--gold); margin-bottom: 30px;"></p>
+            <button class="btn-modern" onclick="location.reload()">Bangkit Kembali</button>
+        </div>
+    </div>
+
+    <!-- INPUT LAYER -->
+    <div id="mobile-box">
+        <div style="display: flex; gap: 20px;">
+            <div class="m-btn" id="m-left">←</div>
+            <div class="m-btn" id="m-right">→</div>
+        </div>
+        <div style="display: flex; gap: 20px;">
+            <div class="m-btn" id="m-atk" style="background: rgba(255,62,62,0.2);">⚔</div>
+            <div class="m-btn" id="m-def" style="background: rgba(62,148,255,0.2);">🛡</div>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * CORE ENGINE SYSTEM
+ */
+class Engine {
+    constructor() {
+        this.canvas = document.getElementById('mainCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.width = 1280;
+        this.height = 720;
+        this.canvas.width = this.width;
+        this.canvas.height = this.height;
+
+        this.scene = 'MENU';
+        this.entities = [];
+        this.particles = [];
+        this.shake = 0;
+        this.score = 0;
+        this.lastTime = 0;
+        
+        this.input = { left: false, right: false, attack: false, block: false };
+        this.setupInput();
+        this.loop();
+    }
+
+    setupInput() {
+        window.addEventListener('keydown', e => this.keyHandler(e.code, true));
+        window.addEventListener('keyup', e => this.keyHandler(e.code, false));
+        
+        const bind = (id, key) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('touchstart', e => { e.preventDefault(); this.input[key] = true; });
+            el.addEventListener('touchend', e => { e.preventDefault(); this.input[key] = false; });
+        };
+        bind('m-left', 'left'); bind('m-right', 'right');
+        bind('m-atk', 'attack'); bind('m-def', 'block');
+    }
+
+    keyHandler(code, val) {
+        if (code === 'KeyA' || code === 'ArrowLeft') this.input.left = val;
+        if (code === 'KeyD' || code === 'ArrowRight') this.input.right = val;
+        if (code === 'Space' || code === 'KeyK') this.input.attack = val;
+        if (code === 'ShiftLeft' || code === 'KeyL') this.input.block = val;
+    }
+
+    changeScene(target) {
+        document.querySelectorAll('.scene').forEach(s => s.classList.remove('active'));
+        if (target === 'GAME') {
+            this.scene = 'GAME';
+            document.getElementById('hud').style.display = 'flex';
+            this.spawnLevel();
+        } else if (target === 'OVER') {
+            this.scene = 'OVER';
+            document.getElementById('over-scene').classList.add('active');
+            document.getElementById('final-stats').innerText = `Skor Kebijaksanaan: ${this.score}`;
+        } else if (target === 'MENU') {
+            this.scene = 'MENU';
+            document.getElementById('menu-scene').classList.add('active');
+        } else if (target === 'GUIDE') {
+            this.scene = 'GUIDE';
+            document.getElementById('guide-scene').classList.add('active');
+        }
+    }
+
+    showGuide() {
+        this.changeScene('GUIDE');
+    }
+
+    spawnLevel() {
+        this.player = new Fighter(300, 600, 'PLAYER');
+        this.enemy = new Fighter(1000, 600, 'ENEMY');
+        this.entities = [this.player, this.enemy];
+    }
+
+    addImpact(x, y, color) {
+        for(let i=0; i<12; i++) {
+            this.particles.push({
+                x, y, 
+                vx: (Math.random()-0.5)*15, 
+                vy: (Math.random()-0.5)*15,
+                life: 1.0, 
+                color: color
+            });
+        }
+    }
+
+    update(dt) {
+        if (this.scene !== 'GAME') return;
+
+        this.entities.forEach(e => e.update(this, dt));
+        this.particles.forEach((p, i) => {
+            p.x += p.vx; p.y += p.vy; p.life -= 0.03;
+            if (p.life <= 0) this.particles.splice(i, 1);
+        });
+
+        // Collision Logic
+        this.resolveCombat(this.player, this.enemy);
+        this.resolveCombat(this.enemy, this.player);
+
+        if (this.shake > 0) this.shake *= 0.85;
+        this.updateHUD();
+
+        if (this.player.stats.hp <= 0) this.changeScene('OVER');
+    }
+
+    resolveCombat(atk, def) {
+        if (atk.isAttacking && atk.frame === 2 && !atk.hasHit) {
+            const dist = Math.abs(atk.x - def.x);
+            if (dist < 160) {
+                const blocked = def.state === 'BLOCK' && (def.dir !== atk.dir);
+                def.takeDamage(atk.power, atk.dir, blocked);
+                atk.hasHit = true;
+                this.shake = blocked ? 4 : 15;
+                this.addImpact(def.x, def.y - 120, blocked ? '#fff' : '#ff3e3e');
+                if (!blocked && atk.type === 'PLAYER') this.score += 5;
+            }
+        }
+    }
+
+    updateHUD() {
+        if (!this.player) return;
+        document.getElementById('hp-fill').style.width = this.player.stats.hp + '%';
+        document.getElementById('stm-fill').style.width = this.player.stats.stm + '%';
+        document.getElementById('budi-fill').style.width = this.player.stats.budi + '%';
+        document.getElementById('score-val').innerText = this.score;
+    }
+
+    draw() {
+        const ctx = this.ctx;
+        ctx.clearRect(0, 0, this.width, this.height);
+
+        ctx.save();
+        if (this.shake > 1) ctx.translate((Math.random()-0.5)*this.shake, (Math.random()-0.5)*this.shake);
+
+        this.drawBackground(ctx);
+        
+        if (this.scene === 'GAME') {
+            this.entities.sort((a,b) => a.y - b.y).forEach(e => e.draw(ctx));
+            this.particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI*2); ctx.fill();
+            });
+        }
+        ctx.restore();
+    }
+
+    drawBackground(ctx) {
+        const sky = ctx.createLinearGradient(0,0,0,this.height);
+        sky.addColorStop(0, '#0f0c29'); sky.addColorStop(1, '#24243e');
+        ctx.fillStyle = sky; ctx.fillRect(0,0,this.width,this.height);
+
+        // Parallax Mountains
+        ctx.fillStyle = 'rgba(255,255,255,0.03)';
+        for(let i=0; i<3; i++) {
+            ctx.beginPath();
+            ctx.moveTo(0, 600);
+            for(let x=0; x<=1280; x+=100) {
+                ctx.lineTo(x, 400 + Math.sin(x*0.005 + i*2)*50);
+            }
+            ctx.lineTo(1280, 600); ctx.fill();
+        }
+
+        ctx.fillStyle = '#0a0a0a';
+        ctx.fillRect(0, 600, 1280, 120);
+    }
+
+    loop(t = 0) {
+        const dt = t - this.lastTime;
+        this.lastTime = t;
+        this.update(dt);
+        this.draw();
+        requestAnimationFrame(t => this.loop(t));
+    }
+}
+
+/**
+ * FIGHTER & AI SYSTEM
+ */
+class Fighter {
+    constructor(x, y, type) {
+        this.x = x; this.y = y; this.type = type;
+        this.vx = 0; this.dir = type === 'PLAYER' ? 1 : -1;
+        this.stats = { hp: 100, stm: 100, budi: 50 };
+        this.power = 12;
+        
+        this.state = 'IDLE'; // IDLE, WALK, ATTACK, BLOCK, HURT
+        this.frame = 0;
+        this.animTimer = 0;
+        this.isAttacking = false;
+        this.hasHit = false;
+        this.cooldown = 0;
+    }
+
+    update(game, dt) {
+        if (this.type === 'PLAYER') this.handlePlayer(game);
+        else this.handleAI(game);
+
+        this.x += this.vx;
+        this.vx *= 0.82;
+
+        if (this.x < 80) this.x = 80;
+        if (this.x > 1200) this.x = 1200;
+
+        if (this.stats.stm < 100) this.stats.stm += 0.4;
+        this.animate(dt);
+    }
+
+    handlePlayer(game) {
+        if (this.state === 'ATTACK' || this.state === 'HURT') return;
+
+        if (game.input.left) { this.vx = -7; this.dir = -1; this.state = 'WALK'; }
+        else if (game.input.right) { this.vx = 7; this.dir = 1; this.state = 'WALK'; }
+        else this.state = 'IDLE';
+
+        if (game.input.attack && this.stats.stm > 30 && this.cooldown <= 0) this.attack();
+        if (game.input.block) { this.state = 'BLOCK'; this.vx = 0; }
+        
+        if (this.cooldown > 0) this.cooldown--;
+    }
+
+    handleAI(game) {
+        if (this.state === 'ATTACK' || this.state === 'HURT') return;
+        const dist = Math.abs(this.x - game.player.x);
+        this.dir = game.player.x > this.x ? 1 : -1;
+
+        if (dist > 180) {
+            this.vx = this.dir * 4;
+            this.state = 'WALK';
+        } else {
+            this.vx = 0;
+            this.state = 'IDLE';
+            if (Math.random() < 0.02 && this.stats.stm > 40) this.attack();
+            if (game.player.state === 'ATTACK' && Math.random() < 0.3) this.state = 'BLOCK';
+        }
+    }
+
+    attack() {
+        this.isAttacking = true; this.hasHit = false;
+        this.state = 'ATTACK'; this.frame = 0;
+        this.stats.stm -= 30;
+        setTimeout(() => { this.isAttacking = false; this.state = 'IDLE'; this.cooldown = 25; }, 450);
+    }
+
+    takeDamage(pwr, fromDir, blocked) {
+        const dmg = blocked ? pwr * 0.15 : pwr;
+        this.stats.hp -= dmg;
+        this.vx = fromDir * (blocked ? 6 : 22);
+        if (!blocked) {
+            this.state = 'HURT';
+            setTimeout(() => this.state = 'IDLE', 350);
+        }
+    }
+
+    animate(dt) {
+        this.animTimer += dt;
+        if (this.animTimer > 110) {
+            this.frame = (this.frame + 1) % 4;
+            this.animTimer = 0;
+        }
+    }
+
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.scale(this.dir, 1);
+
+        // Shadow
+        const sG = ctx.createRadialGradient(0,0,0,0,0,60);
+        sG.addColorStop(0, 'rgba(0,0,0,0.5)'); sG.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = sG; ctx.beginPath(); ctx.ellipse(0,0,60,15,0,0,Math.PI*2); ctx.fill();
+
+        this.drawBody(ctx);
+        ctx.restore();
+    }
+
+    drawBody(ctx) {
+        const bodyColor = this.type === 'PLAYER' ? '#1a1a1a' : '#3d0c0c';
+        const skin = '#ffdbac';
+        const accent = this.type === 'PLAYER' ? '#ffcc00' : '#ffffff';
+        
+        let bnc = (this.state === 'WALK' || this.state === 'IDLE') ? Math.sin(Date.now()*0.008)*8 : 0;
+        
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+
+        // Legs
+        ctx.strokeStyle = bodyColor; ctx.lineWidth = 22;
+        ctx.beginPath();
+        ctx.moveTo(-15, -60); ctx.lineTo(-20 + bnc/2, 0);
+        ctx.moveTo(15, -60); ctx.lineTo(20 - bnc/2, 0);
+        ctx.stroke();
+
+        // Torso
+        ctx.fillStyle = bodyColor;
+        this.rRect(ctx, -28, -140 + bnc, 56, 90, 18);
+
+        // Sabuk (Belt)
+        ctx.fillStyle = accent;
+        ctx.fillRect(-30, -90 + bnc, 60, 10);
+
+        // Head & Udeng
+        ctx.fillStyle = skin;
+        ctx.beginPath(); ctx.arc(0, -165 + bnc, 28, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = bodyColor;
+        this.rRect(ctx, -32, -185 + bnc, 64, 15, 6);
+        ctx.fillRect(20, -185 + bnc, 15, 25); // Simpul Udeng
+
+        // Arms (Jurus Pose)
+        ctx.strokeStyle = skin; ctx.lineWidth = 15;
+        ctx.beginPath();
+        if (this.state === 'ATTACK') {
+            ctx.moveTo(10, -110 + bnc); 
+            ctx.strokeStyle = '#fff';
+            ctx.lineTo(95, -110 + bnc); // Serangan Lurus
+        } else if (this.state === 'BLOCK') {
+            ctx.moveTo(20, -110 + bnc); ctx.lineTo(40, -160 + bnc);
+            ctx.moveTo(10, -110 + bnc); ctx.lineTo(20, -150 + bnc);
+        } else {
+            ctx.moveTo(-20, -115 + bnc); ctx.lineTo(-45, -80 + bnc);
+            ctx.moveTo(20, -115 + bnc); ctx.lineTo(45, -80 + bnc);
+        }
+        ctx.stroke();
+
+        if (this.state === 'HURT') {
+            ctx.fillStyle = 'rgba(255,0,0,0.4)';
+            ctx.beginPath(); ctx.arc(0, -165 + bnc, 35, 0, Math.PI*2); ctx.fill();
+        }
+    }
+
+    rRect(ctx, x, y, w, h, r) {
+        ctx.beginPath(); ctx.moveTo(x+r, y);
+        ctx.lineTo(x+w-r, y); ctx.quadraticCurveTo(x+w, y, x+w, y+r);
+        ctx.lineTo(x+w, y+h-r); ctx.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
+        ctx.lineTo(x+r, y+h); ctx.quadraticCurveTo(x, y+h, x, y+h-r);
+        ctx.lineTo(x, y+r); ctx.quadraticCurveTo(x, y, x+r, y);
+        ctx.fill();
+    }
+}
+
+const engine = new Engine();
+</script>
+</body>
+</html>
